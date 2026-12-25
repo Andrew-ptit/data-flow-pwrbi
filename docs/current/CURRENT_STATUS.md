@@ -15,7 +15,7 @@ The integration decision is separate from release qualification. On 25 December 
 
 ## Next development roadmap
 
-Follow the [interactive four-step review](https://andrew-ptit.github.io/power_bi/overview.html) in order. Start with CSV/XLSX ingestion, session-scoped DuckDB and Parquet preparation and a synthetic benchmark. Use each verified output in the next journey, with independent expected values.
+Follow the [interactive four-step review](https://andrew-ptit.github.io/data-flow-pwrbi/overview.html) in order. Start with CSV/XLSX ingestion, session-scoped DuckDB and Parquet preparation and a synthetic benchmark. Use each verified output in the next journey, with independent expected values.
 
 | Step | Design groups | Intended output |
 | --- | ---: | --- |

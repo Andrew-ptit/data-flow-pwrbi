@@ -2,7 +2,7 @@
 
 **25/12/2026 · PASS theo xác nhận của chủ dự án về tích hợp mã** — 017 (quy tắc làm sạch bổ sung) và 019 (tối ưu nhập dữ liệu đến 019E). [Xem phạm vi và bằng chứng](docs/current/CURRENT_STATUS.md).
 
-**Lộ trình phát triển tiếp theo** · [Mở bản HTML tương tác](https://andrew-ptit.github.io/power_bi/overview.html)
+**Lộ trình phát triển tiếp theo** · [Mở bản HTML tương tác](https://andrew-ptit.github.io/data-flow-pwrbi/overview.html)
 
 1. **DE · 10 nhóm** — DuckDB, Parquet theo phiên, dữ liệu gốc và lớp có kiểu. Bắt đầu bằng luồng nhập CSV/XLSX và đo trên bộ dữ liệu tổng hợp.
 2. **DU · 16 nhóm** — Nhận diện và xác thực PK, FK, Grain, Fact, Dim và quan hệ.

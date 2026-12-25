@@ -4,13 +4,13 @@
 
 **Inspect spreadsheet data, review cleaning decisions, and prepare a Power BI handoff on your own machine.**
 
-[Project overview](https://andrew-ptit.github.io/power_bi/) · [Tiếng Việt](README.vi.md) · [Interactive design review (VI)](https://andrew-ptit.github.io/power_bi/overview.html) · [Verification status](docs/current/CURRENT_STATUS.md)
+[Project overview](https://andrew-ptit.github.io/data-flow-pwrbi/) · [Tiếng Việt](README.vi.md) · [Interactive design review (VI)](https://andrew-ptit.github.io/data-flow-pwrbi/overview.html) · [Verification status](docs/current/CURRENT_STATUS.md)
 
 Local Data Copilot is a development-stage Python project for analysts working with CSV files, Excel workbooks and Power BI projects. It combines a local profiling UI, an Excel task pane and tools for inspecting a Power BI Project (PBIP). Much of the UI and the design documentation is in Vietnamese.
 
 ## Next development roadmap
 
-[Explore the 53 design groups in Vietnamese](https://andrew-ptit.github.io/power_bi/overview.html) or [download the offline HTML](https://raw.githubusercontent.com/Andrew-ptit/power_bi/main/docs/tong-quan-buoc-1-4.html).
+[Explore the 53 design groups in Vietnamese](https://andrew-ptit.github.io/data-flow-pwrbi/overview.html) or [download the offline HTML](https://raw.githubusercontent.com/Andrew-ptit/data-flow-pwrbi/main/docs/tong-quan-buoc-1-4.html).
 
 | Step | Scope | Handoff |
 | --- | --- | --- |
@@ -26,8 +26,8 @@ Start with a synthetic ingestion benchmark. Reuse each verified output in the ne
 Use Python 3.13 on Windows. The Python profiler uses the standard library. From PowerShell, clone this repository into a new folder and start the loopback web app.
 
 ```powershell
-git clone https://github.com/Andrew-ptit/power_bi.git
-cd power_bi
+git clone https://github.com/Andrew-ptit/data-flow-pwrbi.git
+cd data-flow-pwrbi
 py -B -m pbip_assistant.webapp --port 8765 --open
 ```
 
