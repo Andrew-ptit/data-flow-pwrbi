@@ -1,0 +1,320 @@
+{
+  "$defs": {
+    "condition": {
+      "additionalProperties": false,
+      "properties": {
+        "choice": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "column": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "enum": [
+            "missing_link",
+            "negative",
+            "zero",
+            "formula",
+            "blank_number"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "column",
+        "choice"
+      ],
+      "type": "object"
+    },
+    "decision": {
+      "additionalProperties": false,
+      "properties": {
+        "choice": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "column": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "table": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "missing_link",
+            "negative",
+            "zero",
+            "formula",
+            "blank_number"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "table",
+        "column",
+        "choice"
+      ],
+      "type": "object"
+    },
+    "kpi": {
+      "additionalProperties": false,
+      "properties": {
+        "components": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "confirmed_by": {
+          "anyOf": [
+            {
+              "const": "user",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "date_role": {
+          "type": "string"
+        },
+        "formula": {
+          "type": "string"
+        },
+        "grain": {
+          "type": "string"
+        },
+        "measure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/measure"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "scopeHash": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "formula",
+        "grain",
+        "date_role",
+        "unit",
+        "components",
+        "confirmed_by",
+        "scopeHash",
+        "measure"
+      ],
+      "type": "object"
+    },
+    "measure": {
+      "additionalProperties": false,
+      "properties": {
+        "aggregation": {
+          "const": "sum",
+          "type": "string"
+        },
+        "column": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "conditions": {
+          "items": {
+            "$ref": "#/$defs/condition"
+          },
+          "maxItems": 40,
+          "type": "array"
+        },
+        "table": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "column",
+        "aggregation",
+        "conditions"
+      ],
+      "type": "object"
+    },
+    "relationship": {
+      "additionalProperties": false,
+      "properties": {
+        "fromColumn": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "fromTable": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "matchRate": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "origin": {
+          "enum": [
+            "auto",
+            "confirmed",
+            "manual"
+          ],
+          "type": "string"
+        },
+        "toColumn": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "toTable": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "fromTable",
+        "fromColumn",
+        "toTable",
+        "toColumn",
+        "matchRate",
+        "origin"
+      ],
+      "type": "object"
+    },
+    "typeFix": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "culture": {
+          "anyOf": [
+            {
+              "enum": [
+                "en-GB",
+                "en-US"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fixKind": {
+          "enum": [
+            "to_date",
+            "trim_lower",
+            "drop_blank_key"
+          ],
+          "type": "string"
+        },
+        "table": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "column",
+        "fixKind",
+        "culture"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "decisions": {
+      "items": {
+        "$ref": "#/$defs/decision"
+      },
+      "maxItems": 40,
+      "type": "array"
+    },
+    "kpis": {
+      "items": {
+        "$ref": "#/$defs/kpi"
+      },
+      "type": "array"
+    },
+    "relationships": {
+      "items": {
+        "$ref": "#/$defs/relationship"
+      },
+      "type": "array"
+    },
+    "schemaVersion": {
+      "const": "1.1",
+      "type": "string"
+    },
+    "snapshotHash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "typeFixes": {
+      "items": {
+        "$ref": "#/$defs/typeFix"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "snapshotHash",
+    "relationships",
+    "kpis",
+    "typeFixes",
+    "decisions"
+  ],
+  "type": "object"
+}

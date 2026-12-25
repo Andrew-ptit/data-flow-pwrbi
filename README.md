@@ -1,48 +1,49 @@
 # Local Data Copilot
 
-Trợ lý local cho CSV/XLSX, Power BI Project và Excel task pane. Xem [trạng thái hiện tại](docs/current/CURRENT_STATUS.md) và [hợp đồng chức năng](docs/current/README.md). Lịch sử thay đổi được lưu trong Git; cây thư mục chỉ giữ code, tài liệu và công cụ còn sử dụng.
+**Inspect spreadsheet data, review cleaning decisions, and prepare a Power BI handoff on your own machine.**
 
-## Chạy ứng dụng
+[Project overview](https://andrew-ptit.github.io/power_bi/) · [Tiếng Việt](README.vi.md) · [Interactive design review (VI)](https://andrew-ptit.github.io/power_bi/overview.html) · [Verification status](docs/current/CURRENT_STATUS.md)
 
-Python 3.13; Python runtime dùng standard library. Node phục vụ kiểm tra JavaScript. Excel runtime cần Windows/Excel Desktop; TMDL cần .NET 8 và bridge đã build.
+Local Data Copilot is a development-stage Python project for analysts working with CSV files, Excel workbooks and Power BI projects. It combines a local profiling UI, an Excel task pane and tools for inspecting a Power BI Project (PBIP). Much of the UI and the design documentation is in Vietnamese.
 
-```powershell
-py -m pbip_assistant --pbip .\tests\fixtures\pbip\Retail --excel .\tests\fixtures\source\orders_synthetic.xlsx --csv .\tests\fixtures\source\orders_synthetic.csv
-py -m pbip_assistant.webapp --port 8765 --open
-py -m pbip_assistant.excel_addin_server
-```
+## Try the local profiler
 
-Web UI xử lý nguồn local. Task pane gửi prompt và mẫu workbook giới hạn qua Codex khi người dùng yêu cầu Analyze. Xem [runbook Excel](tools/excel_addin/README.md) để cấu hình HTTPS/catalog.
+Use Python 3.13 on Windows. The Python profiler uses the standard library. From PowerShell, clone this repository into a new folder and start the loopback web app.
 
 ```powershell
-dotnet restore .\tools\tmdl_bridge\TmdlBridge.csproj --locked-mode
-dotnet build .\tools\tmdl_bridge\TmdlBridge.csproj -c Release --no-restore
+git clone https://github.com/Andrew-ptit/power_bi.git
+cd power_bi
+py -B -m pbip_assistant.webapp --port 8765 --open
 ```
 
-NuGet restore chỉ phục vụ setup; bridge chạy offline.
+Open the synthetic [orders CSV](examples/orders-demo.csv) in the profiler. Order A01 appears twice because it has two different line items. Check the pair of order and line IDs before treating either row as a duplicate. The four rows represent three orders and total 1,700,000 VND. Stop the server with Ctrl+C.
 
-## Kiểm tra
+## What you can evaluate
+
+| Area | Current scope |
+| --- | --- |
+| Local profiling | Explore CSV/XLSX structure and quality findings locally. The source-only UI does not call AI. |
+| Excel workflow | Review samples, cleaning proposals and exports. The add-in requires Windows, Excel Desktop and [local setup](tools/excel_addin/README.md). Some approved actions can edit workbook values. Use synthetic copies first. |
+| Power BI projects | Inspect PBIP assets with the [CLI](docs/current/README.md). The TMDL bridge requires [.NET 8 and a pinned restore](tools/tmdl_bridge/README.md). Apply supported patches only to a chosen copy. |
+| Live modeling | The folder workflow uses a simulated MCP adapter for development checks. Real Desktop integration remains unverified and disabled by default. |
+
+The [four-step design](docs/tong-quan-buoc-1-4.html) describes planned DuckDB/Parquet processing, key discovery, cleaning and model recommendations. Its two-million-row target is a design constraint. It is not a published throughput result. The current clean-folder handoff uses CSV.
+
+## Data boundaries
+
+The local profiler and the Excel assistant have different data flows. Optional AI actions in Excel can transmit the submitted prompt, structural metadata or bounded samples depending on the action and permission. Read the disclosure before granting access. Keep real workbooks, credentials, certificates and generated exports out of Git and issue reports.
+
+## Run the development checks
+
+From the repository root with Python 3.13 and Node.js 24 available, run the cumulative synthetic journey and the simulated task-pane checks.
 
 ```powershell
-py tools/run_checks.py fast
-py tools/run_checks.py runtime
-$env:PQPC_LIVE_CODEX = "1"
-py tools/run_checks.py codex
-Remove-Item Env:PQPC_LIVE_CODEX
-py -m unittest discover -s tests -v
+py -B tools/flow_check.py --through 10
+node --test tools/check_folder_ui.js
 ```
 
-`fast` chạy unit/contracts/HTTP/Office.js simulation và 12 script task-pane JS. `runtime` chạy Excel/.NET tuần tự; Codex cần opt-in. UI Excel thật có [harness riêng](tests/live/README.md).
+These checks do not establish live Excel or Power BI compatibility. See the [current status](docs/current/CURRENT_STATUS.md), [architecture](docs/current/ARCHITECTURE.md), [feature specifications](specs/) and [contributing guide](CONTRIBUTING.md).
 
-## Thư mục
+## License
 
-| Thư mục | Nội dung hiện dùng |
-|---|---|
-| `pbip_assistant/` | Product code theo domain/feature; xem [kiến trúc](docs/current/ARCHITECTURE.md) |
-| `docs/current/` | Hợp đồng, kiến trúc, trạng thái và hướng dẫn hiện hành |
-| `tests/` | Unit, contracts, integration, journeys, task pane, runtime, support và fixture tổng hợp |
-| `tools/` | Gate kiểm tra, Excel helper, cấu hình add-in và TMDL bridge |
-| `examples/` | Sinh fixture tổng hợp và lệnh mẫu có thể chạy lại |
-| `third_party/` | License của tài nguyên bên thứ ba đang sử dụng |
-
-Workbook/CSV/ảnh cá nhân và certificate là dữ liệu local riêng. Nguồn Excel/PBIP mặc định chỉ đọc; AI không cấp approval. Typed history dùng Custom XML/CAS. Advanced M đang tạm hoãn kiểm chứng theo yêu cầu người dùng.
+Project-owned material is available under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and the [Lucide license](third_party/lucide/LICENSE.txt) for attribution. Microsoft Excel, Power BI and other external dependencies are separately licensed. This independent project is not affiliated with Microsoft or Anthropic.

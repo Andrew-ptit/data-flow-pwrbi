@@ -18,6 +18,7 @@ import ssl
 import struct
 from threading import RLock
 import time
+import traceback
 from typing import Any
 from urllib.parse import urlsplit
 import zlib
@@ -29,6 +30,19 @@ from pbip_assistant.coordinator.endpoints.typed import TypedEndpoints
 from pbip_assistant.coordinator.endpoints.history import HistoryEndpoints
 from pbip_assistant.coordinator.endpoints.diagnostics import DiagnosticsEndpoints
 from pbip_assistant.coordinator.endpoints.fixture import FixtureEndpoints
+from pbip_assistant.coordinator.endpoints.assistant import AssistantEndpoints
+from pbip_assistant.coordinator.endpoints.preparation import PreparationEndpoints
+from pbip_assistant.coordinator.endpoints.large import (
+    FOLDER_IMPORT_ENABLED, LargeEndpoints, close_session_state,
+)
+from pbip_assistant.coordinator.endpoints.large_clean import LargeCleanEndpoints
+from pbip_assistant.coordinator.endpoints.large_pbi import LargePbiEndpoints, close_pbi_state
+from pbip_assistant.coordinator.jobs import JobRegistry
+from pbip_assistant.sources.preparation.store import PreparationStore
+from pbip_assistant.sources.preparation.evidence import PhysicalBudget
+from pbip_assistant.excel.folder_picker import pick_folder
+from pbip_assistant.sources.assistant_session import AssistantSessionStore, _STAGES as ASSISTANT_STAGES
+from pbip_assistant.core import http_io
 from pbip_assistant.core.resources import repository_path, package_path
 from pbip_assistant.errors import InputError
 from pbip_assistant.codex_excel import AnalysisRunner, CodexExecRunner, analyze_workbook, codex_available
@@ -41,6 +55,7 @@ from pbip_assistant.excel_connector import (
     decode_workbook_export,
 )
 from pbip_assistant.excel_plan import MAX_PREVIEW_ROWS, MAX_PROMPT_CHARS, create_fixture_plan, validate_current_plan
+from pbip_assistant.powerquery.advanced import runtime as advanced_runtime
 from pbip_assistant.pq_code_m import PQPreviewStore, advanced_m_policy, advanced_preview_ignored_sheets
 from pbip_assistant.pq_typed import (
     CodexTypedRunner, DESTINATION_MARKER, TypedDraftRunner, TypedPlanStore,
@@ -146,16 +161,38 @@ def create_server_from_port_pool(
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 STATIC_ROOT = package_path("excel_addin")
+ASSISTANT_PATHS = frozenset("/api/assistant/" + suffix for suffix in (
+    "session", "ingest", "understand", "plan-draft", "branches", "freeze",
+    "approvals", "apply", "record", "state", "reset", "value-access",
+    "quality-advice", "decision", "problem-scope/manual",
+    "quality/repair/start", "quality/repair/begin-write",
+    "quality/repair/complete", "quality/repair/status", "quality/repair/propose-delete",
+    "quality/repair/precheck", "quality/repair/cancel", "quality/repair/date-formats",
+))
 CODEX_JOB_PATHS = frozenset({
     "/api/excel/analyze", "/api/pq/propose", "/api/pq/v2/plans",
     "/api/pq/v2/problem-chains/problems",
+    "/api/assistant/plan-draft", "/api/assistant/quality-advice",
+    "/api/assistant/problem-scope",
+    "/api/assistant/quality/repair/start",
 })
 EXCEL_JOB_PATHS = frozenset({
     "/api/pq/v2/previews", "/api/pq/run-sheet", "/api/pq/check-source", "/api/excel/apply",
     "/api/pq/v2/problem-chains/cached-results/prepare",
     "/api/pq/v2/step-diagnostics/runs",
+    "/api/assistant/quality/repair/begin-write",
 })
-STATE_PATHS = frozenset({
+PREPARATION_PATHS = frozenset("/api/preparation/" + action for action in (
+    "preservation-begin", "preservation-chunk", "preservation-finish",
+"attach", "detach", "state", "browse", "browse-picked", "inventory", "source-snapshot", "source-set", "scan", "answer", "preview", "review-import", "pick-folder",
+    "direct-begin", "direct-write-ready", "direct-complete", "packages", "approve", "begin", "image-begin", "image-chunk", "image-finish", "write-ready", "complete", "undo", "redo", "restore-complete",
+))
+EXCEL_JOB_PATHS = EXCEL_JOB_PATHS | frozenset("/api/preparation/" + action for action in (
+    "direct-begin", "direct-write-ready", "direct-complete", "approve", "begin", "image-begin", "image-chunk", "image-finish", "write-ready", "complete", "undo", "redo", "restore-complete",
+))
+# The repair owner validates and captures its revision under its own lock.
+# Holding the global state lock across Codex would prevent revoking access.
+STATE_PATHS = (ASSISTANT_PATHS - {"/api/assistant/quality/repair/start"}) | PREPARATION_PATHS | frozenset({
     "/api/pq/v2/revisions", "/api/pq/v2/repairs", "/api/pq/v2/approvals",
     "/api/pq/v2/applies/prepare", "/api/pq/v2/applies/complete", "/api/excel/plan",
     "/api/pq/v2/problem-chains/load", "/api/pq/v2/problem-chains/checkout",
@@ -170,6 +207,8 @@ STATE_PATHS = frozenset({
     "/api/pq/v2/step-diagnostics/cancels",
     "/api/pq/v2/step-diagnostics/cache/inspect",
 })
+# Waiting for a person or filesystem must not hold the coordinator state lock.
+STATE_PATHS -= {"/api/preparation/pick-folder", "/api/preparation/browse-picked"}
 
 
 def _png_chunk(kind: bytes, payload: bytes) -> bytes:
@@ -245,6 +284,14 @@ class ExcelAddinApp:
         idle_timeout_seconds: int = 1800,
         absolute_timeout_seconds: int = 28800,
         temp_workspaces: TempWorkspaceManager | None = None,
+        assistant_plan_runner: Any = None,
+        assistant_quality_runner: Any = None,
+        preparation_write_enabled: bool = True,
+        large_grouping_runner: Any = None,
+        large_library_dir: Path | None = None,
+        large_pbi_mcp_command: list[str] | None = None,
+        large_measure_runner: Any = None,
+        large_pbi_mapping: str = "microsoft",
     ) -> None:
         self._session_state_lock = RLock()
         self._state_session_id: str | None = None
@@ -267,6 +314,17 @@ class ExcelAddinApp:
             problem_chain_planner or CodexProblemChainPlanner(workspace_manager=workspace_manager),
         )
         self.step_source_profiles = SourceProfileCache(max_entries=20)
+        self.assistant = AssistantSessionStore()
+        self.physical_budget = PhysicalBudget()
+        self.preparation = PreparationStore(clock=session_clock, start_janitor=True, workspace_manager=workspace_manager, native_write_enabled=preparation_write_enabled, backup_enabled=False)
+        self.preparation._physical_budget = self.physical_budget
+        if self.preparation._journal is not None:
+            self.preparation._journal._physical_budget = self.physical_budget
+        self.preparation_evidence = None
+        self.preparation._evidence = self.preparation_evidence
+        self.folder_picker = pick_folder
+        self.assistant_plan_runner = assistant_plan_runner
+        self.assistant_quality_runner = assistant_quality_runner
         sessions = SessionManager(
             idle_timeout_seconds=idle_timeout_seconds,
             absolute_timeout_seconds=absolute_timeout_seconds,
@@ -276,6 +334,12 @@ class ExcelAddinApp:
         self.runtime = CoordinatorRuntime(
             session_manager=sessions, execution_slots=ExecutionSlots(), temp_workspaces=workspace_manager,
         )
+        self.large_jobs = JobRegistry(sessions)
+        self.large_grouping_runner = large_grouping_runner
+        self.large_library_dir = large_library_dir
+        self.large_pbi_mcp_command = large_pbi_mcp_command
+        self.large_measure_runner = large_measure_runner
+        self.large_pbi_mapping = large_pbi_mapping
 
     def bootstrap(self) -> dict[str, Any]:
         issued = self.runtime.sessions.bootstrap()
@@ -286,18 +350,60 @@ class ExcelAddinApp:
         return issued.public_dict()
 
     def _session_invalidated(self, session_id: str, _reason: str) -> None:
+        self.large_jobs.close_session(session_id)
+        close_session_state(self, session_id)
+        close_pbi_state(self, session_id)
+        self.preparation.transport_closed(session_id, _reason)
+        if self.preparation_evidence is not None:
+            self.preparation_evidence.transport_closed(session_id, _reason)
         with self._session_state_lock:
             if self._state_session_id == session_id:
                 self._clear_session_state()
                 self._state_session_id = None
 
     def _clear_session_state(self) -> None:
+        if self._state_session_id is not None:
+            self.large_jobs.close_session(self._state_session_id)
+        self.assistant.reset()
         self.pq_typed.close()
         self.problem_chains.close()
         self.pq_previews.reset()
         self.step_source_profiles.clear()
 
+    def large_pbi_ready(self) -> bool:
+        """``largePowerBiV1``: an MCP command AND a verified mapping file.
+
+        True only when a Power BI MCP command exists (injected by the
+        caller or a readable ``LDC_PBI_MCP_COMMAND``) and the adapter
+        mapping named by ``large_pbi_mapping`` is a file under
+        ``powerbi/live/mappings/``.  The check never spawns the MCP and
+        never reads the file's contents, so the capability stays off on
+        machines that have no verified real-server mapping yet.
+        """
+        argv = self.large_pbi_mcp_command
+        if not argv:
+            raw = os.environ.get("LDC_PBI_MCP_COMMAND")
+            if not raw:
+                return False
+            try:
+                parsed = json.loads(raw)
+            except ValueError:
+                return False
+            if not (isinstance(parsed, list) and parsed
+                    and all(isinstance(x, str) for x in parsed)):
+                return False
+        name = self.large_pbi_mapping or "microsoft"
+        if not name.isidentifier():
+            return False
+        return (Path(__file__).resolve().parent.parent / "powerbi" / "live"
+                / "mappings" / f"{name}.json").is_file()
+
     def close(self) -> None:
+        self.large_jobs.close()
+        if self.preparation_evidence is not None:
+            self.preparation_evidence.close()
+        self.preparation.close()
+        self.assistant.close()
         self.pq_typed.close()
         self.problem_chains.close()
         self.pq_previews.close()
@@ -305,7 +411,7 @@ class ExcelAddinApp:
 
 
 class ExcelAddinRequestHandler(
-    AnalysisEndpoints, AdvancedEndpoints, TypedEndpoints, HistoryEndpoints, DiagnosticsEndpoints, FixtureEndpoints,
+    AnalysisEndpoints, AdvancedEndpoints, TypedEndpoints, HistoryEndpoints, DiagnosticsEndpoints, FixtureEndpoints, AssistantEndpoints, PreparationEndpoints, LargeEndpoints, LargeCleanEndpoints, LargePbiEndpoints,
     BaseHTTPRequestHandler,
 ):
     protocol_version = "HTTP/1.1"
@@ -349,6 +455,12 @@ class ExcelAddinRequestHandler(
                 },
                 "capabilities": {
                     "officeJsRead": True,
+                    "preparationReadV1": True,
+                    "preparationBackups": self.app.preparation._backup_enabled,
+                    "preparationFolderPicker": True,
+                    "preparationPickedFolderBrowse": True,
+                    "preparationV1": self.app.preparation._native_write_enabled,
+                    "preparationNativeQualification": "user_pending",
                     "localXlsx": True,
                     "sourceWrite": False,
                     "copyApply": True,
@@ -356,7 +468,7 @@ class ExcelAddinRequestHandler(
                     "generalAiPlanner": False,
                     "codexAnalysis": codex_available() or not isinstance(self.app.codex_runner, CodexExecRunner),
                     "pqCodeM": True,
-                    "advancedMPolicy": advanced_m_policy(),
+                    "advancedMPolicy": advanced_m_policy() if advanced_runtime.ADVANCED_M_ENABLED else None,
                     "pqOpenWorkbookWrite": True,
                     "pqTypedStepsV2": True,
                     "pqTypedStepDiagnostics": True,
@@ -364,6 +476,11 @@ class ExcelAddinRequestHandler(
                     "pqProblemChainV1": True,
                     "pqProblemChainNamespace": "urn:local-data-copilot:pq-problem-chain:v1",
                     "mcpServer": False,
+                    "assistantFlowV2": True,
+                    "assistantFlowStages": list(ASSISTANT_STAGES),
+                    "largeDataV1": True,
+                    "largePowerBiV1": self.app.large_pbi_ready(),
+                    "folderImportV1": FOLDER_IMPORT_ENABLED,
                 },
             })
             return
@@ -380,6 +497,21 @@ class ExcelAddinRequestHandler(
             "/commands.html": ("commands.html", "text/html; charset=utf-8"),
             "/assets/taskpane.css": ("taskpane.css", "text/css; charset=utf-8"),
             "/assets/taskpane.js": ("taskpane.js", "text/javascript; charset=utf-8"),
+"/assets/taskpane_core.js": ("taskpane_core.js", "text/javascript; charset=utf-8"),
+            "/assets/taskpane_flow.js": ("taskpane_flow.js", "text/javascript; charset=utf-8"),
+            "/assets/taskpane_workspace.js": ("taskpane_workspace.js", "text/javascript; charset=utf-8"),
+            "/assets/taskpane_problem_chain.js": ("taskpane_problem_chain.js", "text/javascript; charset=utf-8"),
+            "/assets/taskpane_typed_pq.js": ("taskpane_typed_pq.js", "text/javascript; charset=utf-8"),
+            "/assets/preparation_runtime.js": ("preparation_runtime.js", "text/javascript; charset=utf-8"),
+            "/assets/preparation_bridge.js": ("preparation_bridge.js", "text/javascript; charset=utf-8"),
+            "/assets/preparation_session.js": ("preparation_session.js", "text/javascript; charset=utf-8"),
+            "/assets/preparation_controller.js": ("preparation_controller.js", "text/javascript; charset=utf-8"),
+            "/assets/assistant_entry.js": ("assistant_entry.js", "text/javascript; charset=utf-8"),
+"/assets/assistant_understand.js": ("assistant_understand.js", "text/javascript; charset=utf-8"),
+"/assets/assistant_problem_scope.js": ("assistant_problem_scope.js", "text/javascript; charset=utf-8"),
+"/assets/assistant_browser.js": ("assistant_browser.js", "text/javascript; charset=utf-8"),
+            "/assets/assistant_custom_xml.js": ("assistant_custom_xml.js", "text/javascript; charset=utf-8"),
+            "/assets/large_flow.js": ("large_flow.js", "text/javascript; charset=utf-8"),
         }
         target = static_files.get(path)
         if target is None:
@@ -387,6 +519,9 @@ class ExcelAddinRequestHandler(
             return
         file_path = STATIC_ROOT / target[0]
         if not file_path.is_file():
+            if path == "/assets/assistant_custom_xml.js":
+                self._error(HTTPStatus.NOT_FOUND, "NOT_FOUND", "Assistant helper is not available")
+                return
             self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "ASSET_MISSING", "Excel task pane asset is missing")
             return
         self._bytes(HTTPStatus.OK, file_path.read_bytes(), target[1])
@@ -394,6 +529,79 @@ class ExcelAddinRequestHandler(
     # Host/origin -> session -> execution slot -> state lock stays centralized.
     # Body limits and operation-specific guards belong to individual handlers.
     POST_ENDPOINTS = {
+        '/api/large/select': '_post_large_pending',
+        '/api/large/reading': '_post_large_pending',
+        '/api/large/scan/start': '_post_large_pending',
+        '/api/large/scan/status': '_post_large_pending',
+        '/api/large/scan/cancel': '_post_large_pending',
+        '/api/large/scan/result': '_post_large_pending',
+        '/api/large/duplicate-decision': '_post_large_pending',
+        '/api/large/sample/prepare': '_post_large_pending',
+        '/api/large/sample/confirm': '_post_large_pending',
+        '/api/large/sample/import': '_post_large_pending',
+        '/api/large/sample/resample': '_post_large_pending',
+        '/api/large/keys/list': '_post_large_clean_pending',
+        '/api/large/keys/propose': '_post_large_clean_pending',
+        '/api/large/keys/edit': '_post_large_clean_pending',
+        '/api/large/keys/approve': '_post_large_clean_pending',
+        '/api/large/keys/remove': '_post_large_clean_pending',
+        '/api/large/cards/start': '_post_large_clean_pending',
+        '/api/large/cards/result': '_post_large_clean_pending',
+        '/api/large/cards/decide': '_post_large_clean_pending',
+        '/api/large/number-style/get': '_post_large_clean_pending',
+        '/api/large/number-style/set': '_post_large_clean_pending',
+        '/api/large/rules/group-apply': '_post_large_clean_pending',
+        '/api/large/rules/group-approve': '_post_large_clean_pending',
+        '/api/large/rules/propose': '_post_large_clean_pending',
+        '/api/large/rules/edit': '_post_large_clean_pending',
+        '/api/large/rules/approve': '_post_large_clean_pending',
+        '/api/large/rules/remove': '_post_large_clean_pending',
+        '/api/large/rules/reorder': '_post_large_clean_pending',
+        '/api/large/rules/list': '_post_large_clean_pending',
+        '/api/large/rules/lookup': '_post_large_clean_pending',
+        '/api/large/grouping/disclosure': '_post_large_clean_pending',
+        '/api/large/grouping/propose': '_post_large_clean_pending',
+        '/api/large/grouping/review': '_post_large_clean_pending',
+        '/api/large/grouping/approve': '_post_large_clean_pending',
+        '/api/large/problems': '_post_large_clean_pending',
+        '/api/large/clean/pick-destination': '_post_large_clean_pending',
+        '/api/large/clean/start': '_post_large_clean_pending',
+        '/api/large/clean/result': '_post_large_clean_pending',
+        '/api/large/pbi/instances': '_post_large_pbi_pending',
+        '/api/large/pbi/build/start': '_post_large_pbi_pending',
+        '/api/large/pbi/build/result': '_post_large_pbi_pending',
+        '/api/large/pbi/measures/propose': '_post_large_pbi_pending',
+        '/api/large/pbi/measures/result': '_post_large_pbi_pending',
+        '/api/large/pbi/measures/create': '_post_large_pbi_pending',
+        **{path: "_post_preparation" for path in PREPARATION_PATHS},
+        '/api/assistant/session': '_post_assistant_session',
+        '/api/assistant/ingest': '_post_assistant_ingest',
+        '/api/assistant/understand': '_post_assistant_understand',
+        '/api/assistant/grain': '_post_assistant_grain',
+        '/api/assistant/problem-scope': '_post_assistant_problem_scope',
+        '/api/assistant/decision': '_post_assistant_decision',
+        '/api/assistant/assumption-review': '_post_assistant_assumption_review',
+        '/api/assistant/problem-scope/manual': '_post_assistant_problem_scope_manual',
+        '/api/assistant/relationship-measure': '_post_assistant_relationship_measure',
+        '/api/assistant/relationship-answer': '_post_assistant_relationship_answer',
+        '/api/assistant/plan-draft': '_post_assistant_plan_draft',
+        '/api/assistant/branches': '_post_assistant_branches',
+        '/api/assistant/freeze': '_post_assistant_freeze',
+        '/api/assistant/approvals': '_post_assistant_approvals',
+        '/api/assistant/apply': '_post_assistant_apply',
+        '/api/assistant/record': '_post_assistant_record',
+        '/api/assistant/state': '_post_assistant_state',
+        '/api/assistant/reset': '_post_assistant_reset',
+        '/api/assistant/value-access': '_post_assistant_value_access',
+        '/api/assistant/quality-advice': '_post_assistant_quality_advice',
+        '/api/assistant/quality/repair/start': '_post_assistant_quality_repair_start',
+        '/api/assistant/quality/repair/begin-write': '_post_assistant_quality_repair_begin',
+        '/api/assistant/quality/repair/complete': '_post_assistant_quality_repair_complete',
+        '/api/assistant/quality/repair/status': '_post_assistant_quality_repair_status',
+        '/api/assistant/quality/repair/propose-delete': '_post_assistant_quality_repair_propose_delete',
+        '/api/assistant/quality/repair/precheck': '_post_assistant_quality_repair_precheck',
+        '/api/assistant/quality/repair/cancel': '_post_assistant_quality_repair_cancel',
+        '/api/assistant/quality/repair/date-formats': '_post_assistant_quality_repair_date_formats',
         '/api/excel/analyze': '_post_excel_analyze',
         '/api/pq/propose': '_post_pq_propose',
         '/api/pq/v2/plans': '_post_pq_v2_plans',
@@ -437,6 +645,8 @@ class ExcelAddinRequestHandler(
                 if self.headers.get("Content-Length"):
                     self._read_body(MAX_PLAN_JSON_BYTES)
                 self.close_connection = True
+                session = self.app.runtime.sessions.authenticate(token, touch=False)
+                self.app.large_jobs.close_session(session.session_id)
                 self.app.runtime.sessions.close(token)
                 self._json(HTTPStatus.OK, {"status": "closed"})
             except InputError as exc:
@@ -479,6 +689,11 @@ class ExcelAddinRequestHandler(
             self._error(HTTPStatus.BAD_REQUEST, "INVALID_REQUEST", str(exc))
         except OSError:
             self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "IO_ERROR", "Local workbook operation failed")
+        except Exception as exc:
+            # Messages can carry cell values or paths: log only the type and the code location.
+            frame = traceback.extract_tb(exc.__traceback__)[-1]
+            print(f"[excel-addin] INTERNAL_ERROR {type(exc).__name__} at {Path(frame.filename).name}:{frame.lineno}")
+            self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Unexpected local server error")
         finally:
             if state_entered:
                 state_context.__exit__(None, None, None)
@@ -489,12 +704,7 @@ class ExcelAddinRequestHandler(
 
 
     def _request_host_allowed(self) -> bool:
-        host_header = self.headers.get("Host", "")
-        try:
-            hostname = urlsplit(f"//{host_header}").hostname
-        except ValueError:
-            hostname = None
-        if hostname not in LOOPBACK_HOSTS:
+        if not http_io.host_header_is_loopback(self.headers.get("Host", "")):
             self._error(HTTPStatus.MISDIRECTED_REQUEST, "HOST_BLOCKED", "Only loopback hosts are accepted")
             return False
         return True
@@ -504,11 +714,7 @@ class ExcelAddinRequestHandler(
             return False
         origin = self.headers.get("Origin")
         if origin:
-            try:
-                parsed = urlsplit(origin)
-            except ValueError:
-                parsed = None
-            if parsed is None or parsed.scheme not in {"http", "https"} or parsed.hostname not in LOOPBACK_HOSTS:
+            if not http_io.origin_is_loopback(origin, schemes=frozenset({"http", "https"})):
                 self._error(HTTPStatus.FORBIDDEN, "ORIGIN_BLOCKED", "Cross-origin request blocked")
                 return False
         return True
@@ -530,6 +736,7 @@ class ExcelAddinRequestHandler(
             "TSD_EXCEL_FAILED": HTTPStatus.BAD_GATEWAY,
         }
         conflicts = {
+            "AF_SAMPLE_SOURCE",
             "PLAN_STALE", "PREVIEW_STALE", "COPY_EXISTS", "SOURCE_CHANGED",
             "PQ_RISK_POLICY_STALE", "PQV2_SOURCE_CHANGED", "PQV2_PREVIEW_STALE",
             "PQV2_CLARIFICATION_REQUIRED",
@@ -552,22 +759,10 @@ class ExcelAddinRequestHandler(
         self._error(status, exc.code, exc.detail, path=exc.path, headers=headers)
 
     def _read_body(self, maximum: int) -> bytes:
-        value = self.headers.get("Content-Length")
-        if value is None:
-            raise ValueError("Content-Length is required")
-        length = int(value)
-        if length < 0 or length > maximum:
-            raise InputError("REQUEST_LIMIT", "", f"Request exceeds {maximum} bytes")
-        payload = self.rfile.read(length)
-        if len(payload) != length:
-            raise ValueError("Request body ended early")
-        return payload
+        return http_io.read_body(self.headers, self.rfile, maximum)
 
     def _read_json(self, maximum: int) -> dict[str, Any]:
-        value = json.loads(self._read_body(maximum).decode("utf-8"))
-        if not isinstance(value, dict):
-            raise ValueError("JSON body must be an object")
-        return value
+        return http_io.read_json(self.headers, self.rfile, maximum)
 
     def _security_headers(self) -> None:
         self.send_header("Cache-Control", "no-store")
@@ -616,9 +811,13 @@ class ExcelAddinRequestHandler(
     def _error(
         self, status: HTTPStatus, code: str, detail: str, *, path: str = "",
         headers: dict[str, str] | None = None,
+        extra: dict[str, Any] | None = None,
     ) -> None:
         self.close_connection = True
-        self._json(status, {"error": {"code": code, "detail": detail, "path": path}}, headers=headers)
+        payload = {"code": code, "detail": detail, "path": path}
+        if extra:
+            payload.update(extra)
+        self._json(status, {"error": payload}, headers=headers)
 
 
 class LocalThreadingHTTPServer(ThreadingHTTPServer):
@@ -655,6 +854,14 @@ def create_server(
     idle_timeout_seconds: int = 1800,
     absolute_timeout_seconds: int = 28800,
     temp_workspaces: TempWorkspaceManager | None = None,
+    assistant_plan_runner: Any = None,
+    assistant_quality_runner: Any = None,
+    preparation_write_enabled: bool = True,
+    large_grouping_runner: Any = None,
+    large_library_dir: Path | None = None,
+    large_pbi_mcp_command: list[str] | None = None,
+    large_measure_runner: Any = None,
+    large_pbi_mapping: str = "microsoft",
 ) -> LocalThreadingHTTPServer:
     if host not in {"127.0.0.1", "::1"}:
         raise ValueError("The Excel add-in server may bind only to a loopback address")
@@ -664,6 +871,14 @@ def create_server(
         idle_timeout_seconds=idle_timeout_seconds,
         absolute_timeout_seconds=absolute_timeout_seconds,
         temp_workspaces=temp_workspaces,
+        assistant_plan_runner=assistant_plan_runner,
+        assistant_quality_runner=assistant_quality_runner,
+        preparation_write_enabled=preparation_write_enabled,
+        large_grouping_runner=large_grouping_runner,
+        large_library_dir=large_library_dir,
+        large_pbi_mcp_command=large_pbi_mcp_command,
+        large_measure_runner=large_measure_runner,
+        large_pbi_mapping=large_pbi_mapping,
     )
 
     def handler(*args: Any, **kwargs: Any) -> ExcelAddinRequestHandler:

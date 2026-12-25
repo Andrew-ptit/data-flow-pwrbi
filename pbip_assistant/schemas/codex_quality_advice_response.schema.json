@@ -1,0 +1,52 @@
+{
+  "$defs": {
+    "adviceItem": {
+      "additionalProperties": false,
+      "properties": {
+        "explanation": {
+          "maxLength": 600,
+          "type": "string"
+        },
+        "findingId": {
+          "pattern": "^dq_[0-9a-f]{24}$",
+          "type": "string"
+        },
+        "question": {
+          "maxLength": 300,
+          "type": "string"
+        },
+        "suggestion": {
+          "maxLength": 600,
+          "type": "string"
+        }
+      },
+      "required": [
+        "findingId",
+        "explanation",
+        "suggestion",
+        "question"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/$defs/adviceItem"
+      },
+      "maxItems": 20,
+      "type": "array"
+    },
+    "summary": {
+      "maxLength": 800,
+      "type": "string"
+    }
+  },
+  "required": [
+    "summary",
+    "items"
+  ],
+  "type": "object"
+}

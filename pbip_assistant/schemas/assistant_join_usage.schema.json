@@ -1,0 +1,205 @@
+{
+  "$defs": {
+    "joinUsage": {
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "direction": {
+          "anyOf": [
+            {
+              "enum": [
+                "forward",
+                "reverse"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "joinKind": {
+          "enum": [
+            "inner",
+            "leftOuter",
+            "rightOuter",
+            "fullOuter",
+            "leftAnti",
+            "rightAnti"
+          ],
+          "type": "string"
+        },
+        "leftTable": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pairs": {
+          "items": {
+            "$ref": "#/$defs/pair"
+          },
+          "type": "array"
+        },
+        "questionId": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "relationshipId": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resolved": {
+          "type": "boolean"
+        },
+        "rightTable": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stepId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "tier": {
+          "anyOf": [
+            {
+              "enum": [
+                "reference",
+                "candidate"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tierReason": {
+          "anyOf": [
+            {
+              "enum": [
+                "no_overlap",
+                "target_not_unique",
+                "mirror"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verdict": {
+          "enum": [
+            "confirmed",
+            "unconfirmed",
+            "rejected",
+            "weak",
+            "unmeasured",
+            "unresolved"
+          ],
+          "type": "string"
+        },
+        "wireState": {
+          "anyOf": [
+            {
+              "enum": [
+                "safe",
+                "fanout",
+                "orphan"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "stepId",
+        "joinKind",
+        "resolved",
+        "leftTable",
+        "rightTable",
+        "pairs",
+        "relationshipId",
+        "direction",
+        "tier",
+        "tierReason",
+        "wireState",
+        "questionId",
+        "answer",
+        "verdict"
+      ],
+      "type": "object"
+    },
+    "pair": {
+      "additionalProperties": false,
+      "properties": {
+        "left": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "right": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "left",
+        "right"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "items": {
+    "$ref": "#/$defs/joinUsage"
+  },
+  "type": "array"
+}

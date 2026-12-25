@@ -1,0 +1,74 @@
+{
+  "feature": "019-large-data-input-performance",
+  "schemaVersion": 1,
+  "scope": "development-benchmark-only",
+  "seed": 12,
+  "protocol": {
+    "warmupsPerVariant": 1,
+    "measuredPairs": 3,
+    "order": [
+      "baseline,candidate",
+      "candidate,baseline",
+      "baseline,candidate"
+    ],
+    "parallelRuns": 1,
+    "freshWorkerPerRun": true,
+    "statistic": "median",
+    "includeFixtureGeneration": false
+  },
+  "targets": {
+    "maxScanPrepareRatio": 0.5,
+    "minCsvReaderSpeedup": 5,
+    "maxPeakWorkingSetRatio": 1.1,
+    "allowedSemanticDiffs": 0
+  },
+  "experiments": {
+    "csvBlockBytes": [
+      8192,
+      65536,
+      262144
+    ],
+    "batchRows": [
+      1,
+      1000,
+      5000,
+      10000,
+      20000
+    ],
+    "batchPayloadBytes": 16777216,
+    "lookupKeys": [
+      1,
+      100,
+      500,
+      900
+    ],
+    "distinctBoundaries": [
+      49999,
+      50000,
+      50001,
+      100000,
+      300000
+    ],
+    "checkpointRows": 5000
+  },
+  "cases": [
+    "CSV-OK",
+    "CSV-ERR",
+    "F012-S",
+    "F012-L",
+    "MEM",
+    "XLSX",
+    "SAMPLE",
+    "REL",
+    "CLEAN",
+    "RECOVERY",
+    "MIX",
+    "LIVE"
+  ],
+  "privacy": {
+    "syntheticOnly": true,
+    "logRawValues": false,
+    "logPrivatePaths": false,
+    "retainRawCache": false
+  }
+}

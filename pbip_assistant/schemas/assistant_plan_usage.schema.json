@@ -1,0 +1,95 @@
+{
+  "$defs": {
+    "counts": {
+      "additionalProperties": false,
+      "properties": {
+        "used": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "used"
+      ],
+      "type": "object"
+    },
+    "planUsageFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "DQ_DUPLICATE_KEY",
+            "DQ_BLANK_ROW",
+            "DQ_DUPLICATE_ROW",
+            "DQ_CASE_WHITESPACE_VARIANT",
+            "DQ_MIXED_TYPE",
+            "DQ_MISSING_VALUE",
+            "DQ_DATE_AS_TEXT",
+            "DQ_NEGATIVE_NUMBER",
+            "DQ_RULE_DATE_ORDER",
+            "DQ_RULE_PRODUCT"
+          ],
+          "type": "string"
+        },
+        "column": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "findingId": {
+          "pattern": "^dq_[0-9a-f]{24}$",
+          "type": "string"
+        },
+        "sentence": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "type": "string"
+        },
+        "tableName": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "findingId",
+        "code",
+        "severity",
+        "tableName",
+        "column",
+        "sentence"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "counts": {
+      "$ref": "#/$defs/counts"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/planUsageFinding"
+      },
+      "type": "array"
+    },
+    "schemaVersion": {
+      "const": "1.0",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "findings",
+    "counts"
+  ],
+  "type": "object"
+}

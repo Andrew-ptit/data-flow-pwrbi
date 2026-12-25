@@ -1,0 +1,341 @@
+{
+  "$defs": {
+    "extraWarning": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "DW_SNAPSHOT_SUM",
+          "type": "string"
+        },
+        "level": {
+          "const": 1,
+          "type": "integer"
+        },
+        "message": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "tableId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "tableName": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "level",
+        "tableId",
+        "tableName",
+        "message"
+      ],
+      "type": "object"
+    },
+    "joinLookup": {
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/manualAnswer"
+            },
+            {
+              "$ref": "#/$defs/noneAnswer"
+            },
+            {
+              "$ref": "#/$defs/pathAnswer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fromTable": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "key": {
+          "pattern": "^jl_[0-9a-f]{12}$",
+          "type": "string"
+        },
+        "paths": {
+          "items": {
+            "$ref": "#/$defs/path"
+          },
+          "type": "array"
+        },
+        "state": {
+          "enum": [
+            "info",
+            "ask",
+            "choose",
+            "manual"
+          ],
+          "type": "string"
+        },
+        "toTable": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "fromTable",
+        "toTable",
+        "state",
+        "paths",
+        "answer"
+      ],
+      "type": "object"
+    },
+    "manualAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "fromColumn": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "kind": {
+          "const": "manual",
+          "type": "string"
+        },
+        "toColumn": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "fromColumn",
+        "toColumn"
+      ],
+      "type": "object"
+    },
+    "noneAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "none",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "path": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "enum": [
+            "high",
+            "medium"
+          ],
+          "type": "string"
+        },
+        "hops": {
+          "items": {
+            "pattern": "^dr_[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "matchRate": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "pathId": {
+          "pattern": "^jp_[0-9a-f]{12}$",
+          "type": "string"
+        },
+        "via": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 2,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "pathId",
+        "hops",
+        "via",
+        "confidence",
+        "matchRate"
+      ],
+      "type": "object"
+    },
+    "pathAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "enum": [
+            "auto",
+            "user"
+          ],
+          "type": "string"
+        },
+        "kind": {
+          "const": "path",
+          "type": "string"
+        },
+        "pathId": {
+          "pattern": "^jp_[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "pathId",
+        "by"
+      ],
+      "type": "object"
+    },
+    "use": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "table": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "tableId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "tableId",
+        "table",
+        "column"
+      ],
+      "type": "object"
+    },
+    "cardHint": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "table": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": {
+          "enum": ["missing_link", "negative", "zero", "formula", "blank_number"],
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "table",
+        "column"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "cardHints": {
+      "items": {
+        "$ref": "#/$defs/cardHint"
+      },
+      "maxItems": 20,
+      "type": "array"
+    },
+    "dropped": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "extraWarnings": {
+      "items": {
+        "$ref": "#/$defs/extraWarning"
+      },
+      "type": "array"
+    },
+    "joins": {
+      "items": {
+        "$ref": "#/$defs/joinLookup"
+      },
+      "type": "array"
+    },
+    "metric": {
+      "maxLength": 120,
+      "minLength": 1,
+      "type": "string"
+    },
+    "origin": {
+      "enum": ["ai", "manual"]
+    },
+    "prompt": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "scopeHash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "uses": {
+      "items": {
+        "$ref": "#/$defs/use"
+      },
+      "maxItems": 40,
+      "minItems": 1,
+      "type": "array"
+    },
+    "warnings": {
+      "items": {
+        "pattern": "^dw_[0-9a-f]{24}$",
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "prompt",
+    "origin",
+    "metric",
+    "uses",
+    "dropped",
+    "joins",
+    "warnings",
+    "extraWarnings",
+    "cardHints",
+    "scopeHash"
+  ],
+  "type": "object"
+}

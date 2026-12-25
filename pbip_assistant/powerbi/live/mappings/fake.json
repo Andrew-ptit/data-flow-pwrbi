@@ -1,0 +1,97 @@
+{
+ "name": "fake",
+ "operations": {
+  "list_instances": {
+   "tool": "fake_list_instances",
+   "params": {},
+   "schemaHash": "sha256:d746974fa9afd5e951f76f9af38954b0ad7f436f2120dc974da65e5ee39f856f"
+  },
+  "connect": {
+   "tool": "fake_connect",
+   "params": {
+    "instanceId": "instanceId"
+   },
+   "schemaHash": "sha256:070daabef0aff3897400747ea35bac78e0b14916f0d42c195fca1c58becccb95"
+  },
+  "read_model": {
+   "tool": "fake_read_model",
+   "params": {},
+   "schemaHash": "sha256:d746974fa9afd5e951f76f9af38954b0ad7f436f2120dc974da65e5ee39f856f"
+  },
+  "set_annotation": {
+   "tool": "fake_set_annotation",
+   "params": {
+    "key": "key",
+    "value": "value"
+   },
+   "schemaHash": "sha256:9f5b246881c61862d6112eed368e1e427444a31a7e9b2ee6ea8d19d8801213ad"
+  },
+  "upsert_parameter": {
+   "tool": "fake_upsert_parameter",
+   "params": {
+    "name": "name",
+    "value": "value"
+   },
+   "schemaHash": "sha256:d32a5455cd0847323508cc3bd6c0c40ff232a6848dd6b5e2cede553a584acc02"
+  },
+  "upsert_table": {
+   "tool": "fake_upsert_table",
+   "params": {
+    "name": "name",
+    "mExpression": "mExpression",
+    "columns": "columns"
+   },
+   "schemaHash": "sha256:940c8e71cff77ff2faecebfb60735c580e8fe70d5fa93e8efabc460d0e177845"
+  },
+  "upsert_calculated_table": {
+   "tool": "fake_upsert_calculated_table",
+   "params": {
+    "name": "name",
+    "daxExpression": "daxExpression",
+    "columns": "columns"
+   },
+   "schemaHash": "sha256:64b38411afa39d2921d85a07914dd065949629923170dfe3cde5cf92affe14b9"
+  },
+  "mark_date_table": {
+   "tool": "fake_mark_date_table",
+   "params": {
+    "table": "table",
+    "column": "column"
+   },
+   "schemaHash": "sha256:9e4270327913ba696ed844d99a20400eacd44bd84dbed8cffca936cb4d277178"
+  },
+  "upsert_relationship": {
+   "tool": "fake_upsert_relationship",
+   "params": {
+    "fromTable": "fromTable",
+    "fromColumn": "fromColumn",
+    "toTable": "toTable",
+    "toColumn": "toColumn"
+   },
+   "schemaHash": "sha256:ecdbd31bf9343c572fd1b6bdc9a0031c8c20ecdb98ee09cff3bf57e5893542b7"
+  },
+  "refresh": {
+   "tool": "fake_refresh",
+   "params": {
+    "tables": "tables"
+   },
+   "schemaHash": "sha256:9806c7e1aeccf4ce4520708ee9134059895ec86462f51f04665127d5caa0aaac"
+  },
+  "run_dax": {
+   "tool": "fake_run_dax",
+   "params": {
+    "query": "query"
+   },
+   "schemaHash": "sha256:10798ac8d2df2a3150d204e10be2e4fb12cc89650fb68e3a6d3b4b38e1914e26"
+  },
+  "upsert_measure": {
+   "tool": "fake_upsert_measure",
+   "params": {
+    "table": "table",
+    "name": "name",
+    "expression": "expression"
+   },
+   "schemaHash": "sha256:b8640134fccfb7a0633414af089b5b7e57cee7ba9a3495ca48980eb2971f8171"
+  }
+ }
+}

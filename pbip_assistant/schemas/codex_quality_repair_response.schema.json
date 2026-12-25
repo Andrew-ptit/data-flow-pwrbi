@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "decision": {
+      "type": "string",
+      "enum": ["normalize_datetime", "needs_verification"]
+    }
+  },
+  "required": ["decision"]
+}

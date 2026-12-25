@@ -8,12 +8,23 @@ from pbip_assistant.coordinator.endpoints import (
     MAX_PLAN_JSON_BYTES, MAX_PROBLEM_CHAIN_JSON_BYTES, MAX_APPLY_JSON_BYTES,
 )
 from pbip_assistant.excel_connector import decode_workbook_export
+from pbip_assistant.powerquery.advanced import runtime as advanced_runtime
 from pbip_assistant.pq_code_m import advanced_preview_ignored_sheets
 from pbip_assistant.workbook_fingerprint import workbook_data_fingerprint
 
 
 class AdvancedEndpoints:
+    def _advanced_m_disabled(self) -> bool:
+        """Answer 410 and report True while free-form Advanced M is switched off."""
+        if advanced_runtime.ADVANCED_M_ENABLED:
+            return False
+        self._error(HTTPStatus.GONE, "PQ_ADVANCED_DISABLED",
+                    "Chế độ M nâng cao đã tắt. Dùng Typed Steps.")
+        return True
+
     def _post_pq_run_sheet(self) -> None:
+        if self._advanced_m_disabled():
+            return
         request = self._read_json(MAX_APPLY_JSON_BYTES)
         self._json(HTTPStatus.OK, self.app.pq_previews.preview(
             workbook=request.get("workbook"), selection=request.get("source"),
@@ -25,6 +36,8 @@ class AdvancedEndpoints:
         return
 
     def _post_pq_check_source(self) -> None:
+        if self._advanced_m_disabled():
+            return
         request = self._read_json(MAX_APPLY_JSON_BYTES)
         expected = request.get("sourceFingerprint")
         if not isinstance(expected, str) or len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):

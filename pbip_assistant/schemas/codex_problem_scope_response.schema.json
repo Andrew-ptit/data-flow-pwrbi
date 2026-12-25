@@ -1,0 +1,92 @@
+{
+  "$defs": {
+    "scopeUse": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "table": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "column"
+      ],
+      "type": "object"
+    },
+    "cardHint": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "table": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": {
+          "enum": ["missing_link", "negative", "zero", "formula", "blank_number"],
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "table",
+        "column"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "cardHints": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/cardHint"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "metric": {
+      "maxLength": 120,
+      "minLength": 1,
+      "type": "string"
+    },
+    "uses": {
+      "items": {
+        "$ref": "#/$defs/scopeUse"
+      },
+      "maxItems": 40,
+      "type": "array"
+    }
+  },
+  "required": [
+    "metric",
+    "uses",
+    "cardHints"
+  ],
+  "type": "object"
+}

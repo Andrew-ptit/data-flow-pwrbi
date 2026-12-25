@@ -1,5 +1,7 @@
 # Đặc tả tích hợp Excel trực tiếp qua MCP
 
+> Preparation decision 2026-11-16: Source (Browse, select files, import sheets) -> Cleaning (all-sheet scan, questions, exact preview and explicit Apply) -> Problem. The user removed backup across import and cleaning. Active `preparationBackups: false` means no target-package export, recovery image upload, journal, persisted preparation recovery XML or preparation Undo/Redo. Direct begin/one-use permit/complete validate transient semantic fingerprints and native sheet identities; read-back must match the approved expected result. Source XLSX checks/native group insertion remain. Only successful current-session imports may be cleaned in place; personal sheets get separate result copies. Partial/unknown stops replay and offers explicit fresh attachment with review, without imported ownership transfer. The target is not compared as a complete style/structure package. No Save or rollback/Ctrl+Z promise. Preparation remains local. Native full-journey acceptance is user-pending and no release version is changed. Typed/Advanced/PBIP policies are unaffected.
+
 > Quyết định bổ sung 04/10/2026: người dùng đồng ý dùng Codex online cho ô prompt Excel. Khi bấm Phân tích, panel được gửi prompt và tối đa 20 dòng × 200 cột cho mỗi sheet/table tới OpenAI qua Codex; không gửi workbook binary hoặc đường dẫn local. Quyết định này thay thế EX-D-002 và mục cấm cloud AI bên dưới trong phạm vi hẹp này. Proposal của Codex hiện read-only; chưa có generic preview-after hoặc apply nên không được đánh dấu W-23/GX3 hoàn tất.
 
 | Thuộc tính | Giá trị |
@@ -42,6 +44,10 @@ Không được coi preview Python/JavaScript là bằng chứng Excel đã tín
 | EX-D-005 | Python standard library giữ vai trò coordinator/planner. Connector thật nằm sau một interface để unit test bằng fake connector. |
 | EX-D-006 | User approval gắn với `workbookSnapshotId`, `planRevisionId` và tập `operationIds`; đổi bất kỳ thành phần nào làm approval hết hiệu lực. |
 | EX-D-007 | Static preview phải mang nhãn `Simulated preview`. Trạng thái runtime chỉ được cấp sau khi Excel tính lại và hệ thống đọc lại ô kết quả. |
+
+**Quyền đọc giá trị cho AI diễn giải chất lượng dữ liệu (2026-11-24).** Quyết định D4–D6 và D9 của feature 006: AI chỉ nhận hồ sơ cột đo sẵn, danh sách phát hiện và tối đa 100 dòng mỗi sheet do engine chọn (30 dòng đầu cùng dòng có vấn đề); quyền đọc giá trị theo phiên và workbook, mặc định không, không lưu, thu hồi được và phiên mới không thừa hưởng; sửa `AGENTS.md` và owner docs trước khi code; ô cắt 256 ký tự, tối đa 200 cột và 512 KiB mỗi lần gửi. Hợp đồng chi tiết: `specs/006-data-quality-profile/contracts/data-profile-b.md`.
+
+**Gửi dữ liệu cho lần gọi AI xác định phạm vi bài toán (2026-11-25).** Quyết định D6, D11 và UD23–UD25 của feature 007: chỉ sau thao tác của người dùng ở bước Đề bài, máy gửi đề bài kèm cấu trúc: tên bảng, tên cột và kiểu, loại bảng và grain, số dòng và quan hệ đã đo trên máy; hiện dòng thông báo trước nút; không gửi giá trị ô, dòng mẫu, đường dẫn hay file binary. Phản hồi chỉ nêu tên bảng và cột, được đối chiếu với cấu trúc đã đo và không tự áp dụng thay đổi. Tối đa 200 cột mỗi bảng và 64 KiB mỗi lần gửi; vượt thì từ chối, không cắt âm thầm. Sửa `AGENTS.md` và owner docs trước khi code. Hợp đồng chi tiết: `specs/007-understand-data-redesign/contracts/data-model.md` §5.
 
 ### 2.2 Kiến trúc mục tiêu
 

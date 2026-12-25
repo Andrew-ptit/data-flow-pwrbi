@@ -10,10 +10,11 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
+import math
 from pathlib import Path
 from posixpath import basename, dirname, join, normpath
 import re
-from typing import Any, Iterable
+from typing import Any, Iterable, NamedTuple
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
@@ -33,6 +34,14 @@ _ENCRYPTED_OFFICE_SIGNATURE = bytes.fromhex("D0CF11E0A1B11AE1")
 _BUILTIN_DATE_FORMATS = set(range(14, 23)) | set(range(27, 37)) | set(range(45, 48)) | set(range(50, 59))
 _BUILTIN_PERCENT_FORMATS = {9, 10}
 _AMBIGUOUS_DATE = re.compile(r"^\s*(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})\s*$")
+_TAG_SHEET_DATA = f"{{{MAIN}}}sheetData"
+_TAG_ROW = f"{{{MAIN}}}row"
+_TAG_C = f"{{{MAIN}}}c"
+_TAG_F = f"{{{MAIN}}}f"
+_TAG_V = f"{{{MAIN}}}v"
+_TAG_IS = f"{{{MAIN}}}is"
+_ASCII_DIGITS = "0123456789"
+_COLUMN_INDEX_CACHE: dict[str, int] = {}
 
 
 @dataclass(frozen=True)
@@ -71,8 +80,7 @@ class SheetProfile:
     mapping_ready: bool
 
 
-@dataclass(frozen=True)
-class _Cell:
+class _Cell(NamedTuple):
     value: Any
     kind: str
     formula: bool
@@ -92,6 +100,19 @@ def _text(node: ET.Element) -> str:
 
 
 def _column_index(cell_ref: str) -> int:
+    # A plain reference is letters then digits; its letter prefix repeats on
+    # every row, so the computed index is remembered per prefix.
+    prefix = cell_ref.rstrip(_ASCII_DIGITS)
+    cached = _COLUMN_INDEX_CACHE.get(prefix)
+    if cached is not None:
+        return cached
+    result = _column_index_uncached(cell_ref)
+    if prefix.isalpha() and len(_COLUMN_INDEX_CACHE) < 20_000:
+        _COLUMN_INDEX_CACHE[prefix] = result
+    return result
+
+
+def _column_index_uncached(cell_ref: str) -> int:
     letters = "".join(char for char in cell_ref if char.isalpha()).upper()
     if not letters:
         raise ValueError("Missing column reference")
@@ -171,12 +192,12 @@ def _excel_date(value: float, date_1904: bool) -> tuple[str | None, str | None]:
 
 def _cell_value(cell: ET.Element, strings: list[str], styles: dict[int, str], date_1904: bool) -> _Cell:
     cell_type = cell.get("t")
-    formula = cell.find(f"{{{MAIN}}}f") is not None
-    value_node = cell.find(f"{{{MAIN}}}v")
+    formula = cell.find(_TAG_F) is not None
+    value_node = cell.find(_TAG_V)
     value = value_node.text if value_node is not None else None
     missing_formula_cache = formula and (value is None or value == "")
     if cell_type == "inlineStr":
-        inline = cell.find(f"{{{MAIN}}}is")
+        inline = cell.find(_TAG_IS)
         text = _text(inline) if inline is not None else ""
         if len(text) > MAX_CELL_CHARS:
             raise ValueError("Cell value exceeds size limit")
@@ -206,6 +227,10 @@ def _cell_value(cell: ET.Element, strings: list[str], styles: dict[int, str], da
         number = float(value)
     except ValueError:
         return _Cell(value, "text", formula, missing_formula_cache)
+    if "_" in value or not math.isfinite(number):
+        # Python reads `nan`, `inf` and `1_000`; none of them is a spreadsheet number.
+        return _Cell(value, "text", formula, missing_formula_cache,
+                     "Non-numeric content in a number cell was kept as text")
     style_index_text = cell.get("s")
     if style_index_text is not None:
         try:
@@ -226,45 +251,76 @@ def _cell_value(cell: ET.Element, strings: list[str], styles: dict[int, str], da
 
 
 def _sheet_rows(archive: ZipFile, member: str, strings: list[str], styles: dict[int, str], date_1904: bool) -> tuple[list[list[Any]], list[list[str]], list[int], int, int, list[str], ET.Element]:
-    root = _read_xml(archive, member)
+    """Stream one worksheet part; only rows of the first root `sheetData` are read.
+
+    Parsed rows are released as they are consumed, so memory follows the
+    returned values rather than the XML tree. The returned root keeps its
+    other children (for example `tableParts`).
+    """
     rows: list[list[Any]] = []
     types: list[list[str]] = []
     row_numbers: list[int] = []
     formula_count = 0
     missing_cache_count = 0
     issues: list[str] = []
-    sheet_data = root.find(f"{{{MAIN}}}sheetData")
-    if sheet_data is None:
-        return rows, types, row_numbers, formula_count, missing_cache_count, issues, root
-    for row in sheet_data.findall(f"{{{MAIN}}}row"):
-        if len(rows) >= MAX_ROWS + 1:
-            raise InputError("XLSX_LIMIT", member, f"More than {MAX_ROWS} data rows")
-        values: list[Any] = []
-        value_types: list[str] = []
-        for cell in row.findall(f"{{{MAIN}}}c"):
-            try:
-                index = _column_index(cell.get("r", ""))
-                if index >= MAX_COLUMNS:
-                    raise ValueError("Too many columns")
-                parsed = _cell_value(cell, strings, styles, date_1904)
-            except ValueError as exc:
-                raise InputError("INVALID_XLSX", member, str(exc)) from exc
-            while len(values) <= index:
-                values.append(None)
-                value_types.append("empty")
-            values[index] = parsed.value
-            value_types[index] = parsed.kind
-            formula_count += int(parsed.formula)
-            missing_cache_count += int(parsed.missing_formula_cache)
-            if parsed.issue and parsed.issue not in issues:
-                issues.append(parsed.issue)
-        if any(value is not None for value in values):
-            rows.append(values)
-            types.append(value_types)
-            try:
-                row_numbers.append(int(row.get("r", str(len(row_numbers) + 1))))
-            except ValueError as exc:
-                raise InputError("INVALID_XLSX", member, "Invalid worksheet row number") from exc
+    root: ET.Element | None = None
+    sheet_data: ET.Element | None = None
+    sheet_data_seen = 0
+    depth = 0
+    try:
+        with archive.open(member) as stream:
+            for event, node in ET.iterparse(stream, events=("start", "end")):
+                if event == "start":
+                    depth += 1
+                    if depth == 1:
+                        root = node
+                    elif depth == 2 and node.tag == _TAG_SHEET_DATA:
+                        sheet_data_seen += 1
+                        sheet_data = node if sheet_data_seen == 1 else None
+                    continue
+                depth -= 1
+                if depth == 1 and node.tag == _TAG_SHEET_DATA:
+                    sheet_data = None
+                    continue
+                if depth != 2 or sheet_data is None or node.tag != _TAG_ROW:
+                    continue
+                if len(rows) >= MAX_ROWS + 1:
+                    raise InputError("XLSX_LIMIT", member, f"More than {MAX_ROWS} data rows")
+                values: list[Any] = []
+                value_types: list[str] = []
+                next_index = 0
+                for cell in node.findall(_TAG_C):
+                    try:
+                        # The reference is optional in OOXML; without it a cell follows the previous one.
+                        reference = cell.get("r")
+                        index = _column_index(reference) if reference else next_index
+                        next_index = index + 1
+                        if index >= MAX_COLUMNS:
+                            raise ValueError("Too many columns")
+                        parsed = _cell_value(cell, strings, styles, date_1904)
+                    except ValueError as exc:
+                        raise InputError("INVALID_XLSX", member, str(exc)) from exc
+                    while len(values) <= index:
+                        values.append(None)
+                        value_types.append("empty")
+                    values[index] = parsed.value
+                    value_types[index] = parsed.kind
+                    formula_count += int(parsed.formula)
+                    missing_cache_count += int(parsed.missing_formula_cache)
+                    if parsed.issue and parsed.issue not in issues:
+                        issues.append(parsed.issue)
+                if any(value is not None for value in values):
+                    rows.append(values)
+                    types.append(value_types)
+                    try:
+                        row_numbers.append(int(node.get("r", str(len(row_numbers) + 1))))
+                    except ValueError as exc:
+                        raise InputError("INVALID_XLSX", member, "Invalid worksheet row number") from exc
+                sheet_data.remove(node)
+    except (KeyError, ET.ParseError, RuntimeError) as exc:
+        raise InputError("INVALID_XLSX", member, "Missing or invalid OOXML part") from exc
+    if root is None:
+        raise InputError("INVALID_XLSX", member, "Missing or invalid OOXML part")
     return rows, types, row_numbers, formula_count, missing_cache_count, issues, root
 
 
@@ -282,6 +338,8 @@ def _table_bounds(ref: str) -> tuple[int, int, int, int]:
 
 def _slice_table(rows: list[list[Any]], types: list[list[str]], row_numbers: list[int], ref: str) -> tuple[list[list[Any]], list[list[str]]]:
     start_col, start_row, end_col, end_row = _table_bounds(ref)
+    if end_row - start_row > MAX_ROWS:
+        raise InputError("XLSX_LIMIT", ref, f"Table range covers more than {MAX_ROWS} data rows")
     width = end_col - start_col + 1
     value_by_row = dict(zip(row_numbers, rows, strict=True))
     type_by_row = dict(zip(row_numbers, types, strict=True))
@@ -407,6 +465,32 @@ def profile_workbook(
             str(path),
             f"preview_limit must be between 1 and {MAX_PREVIEW_ROWS}",
         )
+    resolved = _checked_workbook_path(path)
+    try:
+        with ZipFile(resolved) as archive:
+            context, workbook_issues = _read_archive_context(archive, resolved)
+            sheets, table_found = _profile_worksheets(
+                archive, resolved, context,
+                sheet_names=sheet_names, table_name=table_name,
+                include_preview=include_preview, preview_limit=preview_limit,
+            )
+            if table_name is not None and not table_found:
+                raise InputError("XLSX_TABLE_NOT_FOUND", str(resolved), f"Table not found: {table_name}")
+            requested_sheets = set(sheet_names) if sheet_names is not None else None
+            return {
+                "path": str(resolved), "date_system": "1904" if context["date_1904"] else "1900",
+                "selected_sheets": sorted(requested_sheets) if requested_sheets is not None else None,
+                "selected_table": table_name,
+                "sheets": sheets, "issues": workbook_issues,
+            }
+    except BadZipFile as exc:
+        raise InputError("INVALID_XLSX", str(resolved), "Not a valid .xlsx ZIP archive") from exc
+    except PermissionError as exc:
+        raise InputError("XLSX_LOCKED", str(resolved), "Workbook is locked or permission was denied") from exc
+
+
+def _checked_workbook_path(path: str | Path) -> Path:
+    """Resolve the workbook and reject the shapes this slice cannot read."""
     try:
         resolved = Path(path).resolve(strict=True)
     except OSError as exc:
@@ -422,102 +506,125 @@ def profile_workbook(
         raise InputError("XLSX_LOCKED", str(resolved), "Workbook is locked or permission was denied") from exc
     if signature == _ENCRYPTED_OFFICE_SIGNATURE:
         raise InputError("ENCRYPTED_XLSX", str(resolved), "Password-protected workbook is not supported")
-    try:
-        with ZipFile(resolved) as archive:
-            members = archive.infolist()
-            if any(item.flag_bits & 0x1 for item in members):
-                raise InputError("ENCRYPTED_XLSX", str(resolved), "Password-protected workbook is not supported")
-            if sum(item.file_size for item in members) > MAX_UNCOMPRESSED:
-                raise InputError("XLSX_LIMIT", str(resolved), "Workbook exceeds uncompressed size limit")
-            if len({item.filename for item in members}) != len(members):
-                raise InputError("INVALID_XLSX", str(resolved), "Duplicate ZIP member names")
-            names = set(archive.namelist())
-            if "xl/workbook.xml" not in names or "xl/_rels/workbook.xml.rels" not in names:
-                raise InputError("INVALID_XLSX", str(resolved), "Workbook metadata is missing")
-            strings: list[str] = []
-            if "xl/sharedStrings.xml" in names:
-                strings = [_text(item) for item in _read_xml(archive, "xl/sharedStrings.xml").findall(f"{{{MAIN}}}si")]
-                if any(len(value) > MAX_CELL_CHARS for value in strings):
-                    raise InputError("XLSX_LIMIT", str(resolved), "Shared string exceeds cell size limit")
-            styles = _read_styles(archive, names)
-            relationships = {
-                item.get("Id"): item.get("Target")
-                for item in _read_xml(archive, "xl/_rels/workbook.xml.rels").findall(f"{{{PKG_REL}}}Relationship")
-            }
-            workbook = _read_xml(archive, "xl/workbook.xml")
-            workbook_pr = workbook.find(f"{{{MAIN}}}workbookPr")
-            date_1904 = workbook_pr is not None and workbook_pr.get("date1904", "0").lower() in {"1", "true"}
-            workbook_issues: list[str] = []
-            if workbook.find(f"{{{MAIN}}}workbookProtection") is not None:
-                workbook_issues.append("Workbook structure is protected; profiling remained read-only")
-            sheet_nodes = workbook.findall(f"{{{MAIN}}}sheets/{{{MAIN}}}sheet")
-            if not sheet_nodes:
-                workbook_issues.append("Workbook contains no worksheets")
-            requested_sheets = set(sheet_names) if sheet_names is not None else None
-            available_sheets = {sheet.get("name", "") for sheet in sheet_nodes}
-            if requested_sheets is not None:
-                missing_sheets = sorted(requested_sheets - available_sheets)
-                if missing_sheets:
-                    raise InputError("XLSX_SHEET_NOT_FOUND", str(resolved), f"Worksheet(s) not found: {', '.join(missing_sheets)}")
-                sheet_nodes = [sheet for sheet in sheet_nodes if sheet.get("name", "") in requested_sheets]
-            sheets: list[dict[str, Any]] = []
-            selected_table_found = False
-            for sheet in sheet_nodes:
-                name = sheet.get("name", "")
-                target = relationships.get(sheet.get(f"{{{REL}}}id"))
-                if not target:
-                    raise InputError("INVALID_XLSX", str(resolved), f"Sheet {name!r} has no relationship")
-                member = _safe_member("xl/workbook.xml", target, names, label=f"sheet for {name!r}")
-                rows, types, row_numbers, formula_count, missing_cache_count, parse_issues, sheet_root = _sheet_rows(archive, member, strings, styles, date_1904)
-                tables = _sheet_tables(archive, names, member, sheet_root)
-                if table_name is not None:
-                    selected = next((table for table in tables if table.name == table_name or table.display_name == table_name), None)
-                    if selected is None:
-                        continue
-                    rows, types = _slice_table(rows, types, row_numbers, selected.ref)
-                    tables = [selected]
-                    selected_table_found = True
-                sheet_profile = asdict(
-                    _profile_sheet(
-                        name,
-                        rows,
-                        types,
-                        tables,
-                        formula_count,
-                        missing_cache_count,
-                        parse_issues,
-                    )
-                )
-                if include_preview:
-                    headers = [
-                        str(value).strip() if value is not None else ""
-                        for value in (rows[0] if rows else [])
-                    ]
-                    valid_rows = [
-                        (row + [None] * len(headers))[:len(headers)]
-                        for row in rows[1:]
-                        if len(row) <= len(headers)
-                    ]
-                    sheet_profile["preview"] = {
-                        "columns": headers,
-                        "rows": valid_rows if preview_limit is None else valid_rows[:preview_limit],
-                        "limit": preview_limit,
-                        "truncated": preview_limit is not None and len(valid_rows) > preview_limit,
-                        "excluded_error_rows": len(sheet_profile["row_errors"]),
-                    }
-                sheets.append(sheet_profile)
-            if table_name is not None and not selected_table_found:
-                raise InputError("XLSX_TABLE_NOT_FOUND", str(resolved), f"Table not found: {table_name}")
-            return {
-                "path": str(resolved), "date_system": "1904" if date_1904 else "1900",
-                "selected_sheets": sorted(requested_sheets) if requested_sheets is not None else None,
-                "selected_table": table_name,
-                "sheets": sheets, "issues": workbook_issues,
-            }
-    except BadZipFile as exc:
-        raise InputError("INVALID_XLSX", str(resolved), "Not a valid .xlsx ZIP archive") from exc
-    except PermissionError as exc:
-        raise InputError("XLSX_LOCKED", str(resolved), "Workbook is locked or permission was denied") from exc
+    return resolved
+
+
+def _read_archive_context(archive: ZipFile, resolved: Path) -> tuple[dict[str, Any], list[str]]:
+    """Open the package once and read the parts every sheet profile needs."""
+    members = archive.infolist()
+    if any(item.flag_bits & 0x1 for item in members):
+        raise InputError("ENCRYPTED_XLSX", str(resolved), "Password-protected workbook is not supported")
+    if sum(item.file_size for item in members) > MAX_UNCOMPRESSED:
+        raise InputError("XLSX_LIMIT", str(resolved), "Workbook exceeds uncompressed size limit")
+    if len({item.filename for item in members}) != len(members):
+        raise InputError("INVALID_XLSX", str(resolved), "Duplicate ZIP member names")
+    names = set(archive.namelist())
+    if "xl/workbook.xml" not in names or "xl/_rels/workbook.xml.rels" not in names:
+        raise InputError("INVALID_XLSX", str(resolved), "Workbook metadata is missing")
+    strings: list[str] = []
+    if "xl/sharedStrings.xml" in names:
+        strings = [_text(item) for item in _read_xml(archive, "xl/sharedStrings.xml").findall(f"{{{MAIN}}}si")]
+        if any(len(value) > MAX_CELL_CHARS for value in strings):
+            raise InputError("XLSX_LIMIT", str(resolved), "Shared string exceeds cell size limit")
+    styles = _read_styles(archive, names)
+    relationships = {
+        item.get("Id"): item.get("Target")
+        for item in _read_xml(archive, "xl/_rels/workbook.xml.rels").findall(f"{{{PKG_REL}}}Relationship")
+    }
+    workbook = _read_xml(archive, "xl/workbook.xml")
+    workbook_pr = workbook.find(f"{{{MAIN}}}workbookPr")
+    date_1904 = workbook_pr is not None and workbook_pr.get("date1904", "0").lower() in {"1", "true"}
+    workbook_issues: list[str] = []
+    if workbook.find(f"{{{MAIN}}}workbookProtection") is not None:
+        workbook_issues.append("Workbook structure is protected; profiling remained read-only")
+    sheet_nodes = workbook.findall(f"{{{MAIN}}}sheets/{{{MAIN}}}sheet")
+    if not sheet_nodes:
+        workbook_issues.append("Workbook contains no worksheets")
+    context = {
+        "names": names, "strings": strings, "styles": styles, "relationships": relationships,
+        "date_1904": date_1904, "sheet_nodes": sheet_nodes,
+    }
+    return context, workbook_issues
+
+
+def _profile_worksheets(
+    archive: ZipFile,
+    resolved: Path,
+    context: dict[str, Any],
+    *,
+    sheet_names: Iterable[str] | None,
+    table_name: str | None,
+    include_preview: bool,
+    preview_limit: int | None,
+) -> tuple[list[dict[str, Any]], bool]:
+    """Profile every selected worksheet; report whether the table was found."""
+    sheet_nodes = context["sheet_nodes"]
+    names = context["names"]
+    relationships = context["relationships"]
+    requested_sheets = set(sheet_names) if sheet_names is not None else None
+    if requested_sheets is not None:
+        available_sheets = {sheet.get("name", "") for sheet in sheet_nodes}
+        missing_sheets = sorted(requested_sheets - available_sheets)
+        if missing_sheets:
+            raise InputError("XLSX_SHEET_NOT_FOUND", str(resolved), f"Worksheet(s) not found: {', '.join(missing_sheets)}")
+        sheet_nodes = [sheet for sheet in sheet_nodes if sheet.get("name", "") in requested_sheets]
+
+    sheets: list[dict[str, Any]] = []
+    selected_table_found = False
+    for sheet in sheet_nodes:
+        name = sheet.get("name", "")
+        target = relationships.get(sheet.get(f"{{{REL}}}id"))
+        if not target:
+            raise InputError("INVALID_XLSX", str(resolved), f"Sheet {name!r} has no relationship")
+        member = _safe_member("xl/workbook.xml", target, names, label=f"sheet for {name!r}")
+        rows, types, row_numbers, formula_count, missing_cache_count, parse_issues, sheet_root = _sheet_rows(
+            archive, member, context["strings"], context["styles"], context["date_1904"],
+        )
+        tables = _sheet_tables(archive, names, member, sheet_root)
+        if table_name is not None:
+            selected = next((table for table in tables if table.name == table_name or table.display_name == table_name), None)
+            if selected is None:
+                continue
+            rows, types = _slice_table(rows, types, row_numbers, selected.ref)
+            tables = [selected]
+            selected_table_found = True
+        sheet_profile = asdict(
+            _profile_sheet(
+                name,
+                rows,
+                types,
+                tables,
+                formula_count,
+                missing_cache_count,
+                parse_issues,
+            )
+        )
+        if include_preview:
+            sheet_profile["preview"] = _sheet_preview(rows, sheet_profile, preview_limit)
+        sheets.append(sheet_profile)
+    return sheets, selected_table_found
+
+
+def _sheet_preview(
+    rows: list[list[Any]], sheet_profile: dict[str, Any], preview_limit: int | None,
+) -> dict[str, Any]:
+    """Bounded preview of the valid-width rows, header included."""
+    headers = [
+        str(value).strip() if value is not None else ""
+        for value in (rows[0] if rows else [])
+    ]
+    valid_rows = [
+        (row + [None] * len(headers))[:len(headers)]
+        for row in rows[1:]
+        if len(row) <= len(headers)
+    ]
+    return {
+        "columns": headers,
+        "rows": valid_rows if preview_limit is None else valid_rows[:preview_limit],
+        "limit": preview_limit,
+        "truncated": preview_limit is not None and len(valid_rows) > preview_limit,
+        "excluded_error_rows": len(sheet_profile["row_errors"]),
+    }
 
 
 def compare_workbook_schemas(profiles: Iterable[dict[str, Any]], *, sheet_name: str | None = None) -> dict[str, Any]:

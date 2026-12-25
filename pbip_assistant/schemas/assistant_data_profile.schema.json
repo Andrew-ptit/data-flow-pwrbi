@@ -1,0 +1,459 @@
+{
+  "$defs": {
+    "columnProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "distinct": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "empty": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "emptyRate": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "filled": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "invalid": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "number",
+            "date",
+            "datetime",
+            "text",
+            "empty"
+          ],
+          "type": "string"
+        },
+        "max": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "min": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "top": {
+          "items": {
+            "$ref": "#/$defs/topValue"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "unique": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "filled",
+        "empty",
+        "emptyRate",
+        "kind",
+        "invalid",
+        "distinct",
+        "unique",
+        "min",
+        "max",
+        "top"
+      ],
+      "type": "object"
+    },
+    "counts": {
+      "additionalProperties": false,
+      "properties": {
+        "findings": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "high": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "low": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "medium": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "findings",
+        "high",
+        "medium",
+        "low"
+      ],
+      "type": "object"
+    },
+    "dateEvidence": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "iso": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "shapes": {
+              "items": {
+                "$ref": "#/$defs/dateShape"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "iso",
+            "shapes"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "dateShape": {
+      "additionalProperties": false,
+      "properties": {
+        "ambiguous": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dayFirst": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "monthFirst": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "order": {
+          "enum": [
+            "DMY",
+            "MDY",
+            "conflict",
+            "unknown"
+          ],
+          "type": "string"
+        },
+        "separator": {
+          "enum": [
+            "/",
+            "-",
+            "."
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "separator",
+        "dayFirst",
+        "monthFirst",
+        "ambiguous",
+        "order"
+      ],
+      "type": "object"
+    },
+    "finding": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "DQ_DUPLICATE_KEY",
+            "DQ_BLANK_ROW",
+            "DQ_DUPLICATE_ROW",
+            "DQ_CASE_WHITESPACE_VARIANT",
+            "DQ_MIXED_TYPE",
+            "DQ_MISSING_VALUE",
+            "DQ_DATE_AS_TEXT",
+            "DQ_NEGATIVE_NUMBER",
+            "DQ_RULE_DATE_ORDER",
+            "DQ_RULE_PRODUCT",
+            "DQ_NUMBER_AS_TEXT"
+          ],
+          "type": "string"
+        },
+        "column": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dateEvidence": {
+          "$ref": "#/$defs/dateEvidence"
+        },
+        "numberEvidence": {
+          "$ref": "#/$defs/numberEvidence"
+        },
+        "examples": {
+          "items": {
+            "$ref": "#/$defs/findingExample"
+          },
+          "maxItems": 3,
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^dq_[0-9a-f]{24}$",
+          "type": "string"
+        },
+        "sentence": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "type": "string"
+        },
+        "tableId": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "tableName": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "total": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "severity",
+        "tableId",
+        "tableName",
+        "column",
+        "columns",
+        "count",
+        "total",
+        "sentence",
+        "examples",
+        "dateEvidence",
+        "numberEvidence"
+      ],
+      "type": "object"
+    },
+    "findingExample": {
+      "additionalProperties": false,
+      "properties": {
+        "row": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "value": {
+          "maxLength": 80,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "row",
+        "value"
+      ],
+      "type": "object"
+    },
+    "numberEvidence": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "ambiguous": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "neutral": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "proofA": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "proofB": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style": {
+              "enum": [
+                "A",
+                "B",
+                "conflict",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "proofA",
+            "proofB",
+            "ambiguous",
+            "neutral",
+            "style"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "rules": {
+      "additionalProperties": false,
+      "properties": {
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "tableProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "$ref": "#/$defs/columnProfile"
+          },
+          "type": "array"
+        },
+        "measuredRows": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "rowCount": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tableId": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "tableId",
+        "name",
+        "rowCount",
+        "measuredRows",
+        "columns"
+      ],
+      "type": "object"
+    },
+    "topValue": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "value": {
+          "maxLength": 80,
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "count"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "cellBudget": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "counts": {
+      "$ref": "#/$defs/counts"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/finding"
+      },
+      "type": "array"
+    },
+    "profileHash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "rules": {
+      "$ref": "#/$defs/rules"
+    },
+    "schemaVersion": {
+      "const": "1.1",
+      "type": "string"
+    },
+    "scope": {
+      "enum": [
+        "full",
+        "head",
+        "sample"
+      ],
+      "type": "string"
+    },
+    "snapshotHash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "tables": {
+      "items": {
+        "$ref": "#/$defs/tableProfile"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "snapshotHash",
+    "scope",
+    "cellBudget",
+    "tables",
+    "findings",
+    "counts",
+    "rules",
+    "profileHash"
+  ],
+  "type": "object"
+}

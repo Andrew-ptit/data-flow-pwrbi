@@ -1,0 +1,57 @@
+{
+  "$defs": {
+    "groupBy": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "table": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "column"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "expression": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "type": "string"
+    },
+    "groupBy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/groupBy"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+    },
+    "table": {
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "table",
+    "expression",
+    "groupBy"
+  ],
+  "type": "object"
+}

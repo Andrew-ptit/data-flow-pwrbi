@@ -9,4 +9,4 @@ dotnet restore tools/tmdl_bridge/TmdlBridge.csproj --locked-mode
 dotnet build tools/tmdl_bridge/TmdlBridge.csproj -c Release --no-restore
 ```
 
-At runtime `pbip_assistant.tmdl` locates the Release DLL, or accepts an explicit DLL/executable path. Missing helper, invalid TMDL and source mutation are blocking errors. The bridge intentionally suppresses source lines from parser errors because an M expression can contain a local path or credential.
+At runtime `pbip_assistant.powerbi.tmdl` locates the Release DLL, or accepts an explicit DLL/executable path. Missing helper, invalid TMDL and source mutation are blocking errors. The bridge intentionally suppresses source lines from parser errors because an M expression can contain a local path or credential.

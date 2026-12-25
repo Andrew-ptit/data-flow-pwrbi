@@ -35,6 +35,10 @@ MAX_DIAGNOSTIC_CELLS = 1_000_000
 MAIN_XML = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 STATIC_SHEET = "PQ_Result_Values"
 ADVANCED_M_POLICY_ID = "advanced-m-trusted-v1"
+# Free-form Advanced M is switched off (owner decision 2026-12-10): the coordinator
+# advertises no policy, refuses its three routes and the task pane hides the mode.
+# The compiled Typed preview and step diagnostics in `PQPreviewStore` are not affected.
+ADVANCED_M_ENABLED = False
 
 
 def advanced_m_policy() -> dict[str, Any]:

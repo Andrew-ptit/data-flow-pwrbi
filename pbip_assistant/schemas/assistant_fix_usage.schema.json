@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "fixUsage": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fixKind": {
+          "enum": [
+            "to_date",
+            "trim_lower",
+            "drop_blank_key"
+          ],
+          "type": "string"
+        },
+        "table": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "applied",
+            "missing",
+            "unresolved"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "column",
+        "fixKind",
+        "verdict",
+        "count"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "items": {
+    "$ref": "#/$defs/fixUsage"
+  },
+  "type": "array"
+}
