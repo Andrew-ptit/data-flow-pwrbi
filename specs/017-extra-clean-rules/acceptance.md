@@ -1,5 +1,7 @@
 # Sổ nghiệm thu — 017 · Quy tắc làm sạch bổ sung
 
+> **25/12/2026 · PASS phạm vi tích hợp 017A–F theo xác nhận của chủ dự án.** Các kết quả đo, ca chưa chạy và điều kiện nghiệm thu thực tế bên dưới được giữ nguyên. [Trạng thái và lộ trình tiếp theo](../../docs/current/CURRENT_STATUS.md).
+
 ## Tích hợp 017 trên nền 019E · 21/12/2026
 
 **Bản thử cho chủ dự án, chưa nghiệm thu chính thức.** Chủ dự án duyệt triển khai 017D–F, quyết định ở mục 3 và cả ba chi tiết tại mục 9, đồng thời cho phép tích hợp vào cây gốc trong lúc W02 tạm dừng. Quyết định này thay các điều kiện chờ ghi ngày 20/12 ở các mục lịch sử bên dưới. Giữ SS3 ngưng và không giao thêm cho SS2. Không thay CONTROL, bảng đo chính thức hoặc bộ kiểm gốc.

@@ -1,10 +1,25 @@
 # Local Data Copilot
 
+**Integration milestone · 25 December 2026** — **PASS** for 017 (additional cleaning rules) and **PASS** for the integrated 019 input improvements through 019E, as accepted by the project owner. [Verification scope and open checks](docs/current/CURRENT_STATUS.md).
+
 **Inspect spreadsheet data, review cleaning decisions, and prepare a Power BI handoff on your own machine.**
 
 [Project overview](https://andrew-ptit.github.io/power_bi/) · [Tiếng Việt](README.vi.md) · [Interactive design review (VI)](https://andrew-ptit.github.io/power_bi/overview.html) · [Verification status](docs/current/CURRENT_STATUS.md)
 
 Local Data Copilot is a development-stage Python project for analysts working with CSV files, Excel workbooks and Power BI projects. It combines a local profiling UI, an Excel task pane and tools for inspecting a Power BI Project (PBIP). Much of the UI and the design documentation is in Vietnamese.
+
+## Next development roadmap
+
+[Explore the 53 design groups in Vietnamese](https://andrew-ptit.github.io/power_bi/overview.html) or [download the offline HTML](https://raw.githubusercontent.com/Andrew-ptit/power_bi/main/docs/tong-quan-buoc-1-4.html).
+
+| Step | Scope | Handoff |
+| --- | --- | --- |
+| 01 · Data Engineering | 10 groups | CSV/XLSX ingestion, DuckDB and session-scoped Parquet profiles |
+| 02 · Data Understanding | 16 groups | PK/FK validation, grain, Fact/Dimension roles and relationship graph |
+| 03 · Data Quality & Cleaning | 17 groups | Reviewed rules, reconciled exports and repeatable workflows |
+| 04 · Business & Model Recommendation | 10 groups | Business goals, KPIs, formulas and approved model configuration |
+
+Start with a synthetic ingestion benchmark. Reuse each verified output in the next workflow. Step 5 will address Power BI automation and native verification.
 
 ## Try the local profiler
 

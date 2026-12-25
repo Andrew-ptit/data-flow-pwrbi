@@ -1,5 +1,16 @@
 # Local Data Copilot
 
+**25/12/2026 · PASS theo xác nhận của chủ dự án về tích hợp mã** — 017 (quy tắc làm sạch bổ sung) và 019 (tối ưu nhập dữ liệu đến 019E). [Xem phạm vi và bằng chứng](docs/current/CURRENT_STATUS.md).
+
+**Lộ trình phát triển tiếp theo** · [Mở bản HTML tương tác](https://andrew-ptit.github.io/power_bi/overview.html)
+
+1. **DE · 10 nhóm** — DuckDB, Parquet theo phiên, dữ liệu gốc và lớp có kiểu. Bắt đầu bằng luồng nhập CSV/XLSX và đo trên bộ dữ liệu tổng hợp.
+2. **DU · 16 nhóm** — Nhận diện và xác thực PK, FK, Grain, Fact, Dim và quan hệ.
+3. **DQ · 17 nhóm** — Phát hiện lỗi, duyệt quy tắc, làm sạch, đối soát và chạy lại theo kỳ.
+4. **BM · 10 nhóm** — Chốt mục tiêu, KPI, công thức và mô hình bàn giao cho Power BI.
+
+53 nhóm là phạm vi thiết kế. Kiểm thử nối tiếp từng luồng. Bước 5 sẽ tự động hóa và kiểm chứng trên Power BI thực tế sau khi chốt thiết kế.
+
 Trợ lý local cho CSV/XLSX, Power BI Project và Excel task pane. Xem [trạng thái hiện tại](docs/current/CURRENT_STATUS.md) và [hợp đồng chức năng](docs/current/README.md). Lịch sử thay đổi được lưu trong Git; cây thư mục chỉ giữ code, tài liệu và công cụ còn sử dụng.
 
 ## Chạy ứng dụng

@@ -1,5 +1,7 @@
 # 019 · Sổ nghiệm thu và báo cáo agent
 
+> **25/12/2026 · PASS phạm vi tích hợp 019 đến 019E theo xác nhận của chủ dự án.** Các kết quả đo, ca chưa chạy và điều kiện nghiệm thu thực tế bên dưới được giữ nguyên. [Trạng thái và lộ trình tiếp theo](../../docs/current/CURRENT_STATUS.md).
+
 ## 019E đã tích hợp và 019F bắt đầu đo · 21/12/2026 13:31 (+07)
 
 Theo yêu cầu của chủ dự án, Codex tích hợp năm tệp `pbip_assistant/sources/stream/{model,notices,profile,cards,clean}.py` từ `power_bi_019` vào cây gốc tại HEAD `c1a15e8d5a7e`. Cả 225 tệp runtime khớp từng byte với ứng viên `4669559371b35053`. Giữ riêng bản trước E `8deaaba667cb36ef` và nền W01 `2497e7939f5e569a`. Không commit hay push.

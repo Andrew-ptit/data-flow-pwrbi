@@ -1,6 +1,30 @@
 # Current implementation status
 
-Updated: 2026-12-21 (Asia/Saigon). This page is a current status summary. Historical reports are available through Git.
+Updated: 2026-12-25 (Asia/Saigon). This page is a current status summary. Historical reports are available through Git.
+
+## 25 December 2026 · Integration decision
+
+The project owner accepted the following integrated scope for continued development.
+
+| Feature | Integration status | Verification boundary |
+| --- | --- | --- |
+| [017 · Additional cleaning rules](../../specs/017-extra-clean-rules/acceptance.md) | **PASS** · owner accepted 017A–F | Feature-specific synthetic run recorded 1,421 passed, 0 failed and 3 live Excel cases not run. |
+| [019 · Input performance](../../specs/019-large-data-input-performance/acceptance.md) | **PASS** · owner accepted the integrated changes through 019E | The W02 benchmark was paused. No conclusion on the full performance targets. |
+
+The integration decision is separate from release qualification. On 25 December the legacy K1–K10 command on the publication snapshot reported 919 passed, 2 failed and 8 not run in 184.345 seconds. This run was excluded from the publishing decision. No live Excel or Power BI Desktop verification was performed for this publication.
+
+## Next development roadmap
+
+Follow the [interactive four-step review](https://andrew-ptit.github.io/power_bi/overview.html) in order. Start with CSV/XLSX ingestion, session-scoped DuckDB and Parquet preparation and a synthetic benchmark. Use each verified output in the next journey, with independent expected values.
+
+| Step | Design groups | Intended output |
+| --- | ---: | --- |
+| 1 · Data Engineering | 10 | Source-preserving cache, logical types and verified profiles |
+| 2 · Data Understanding | 16 | Validated key candidates, grain, table roles and relationships |
+| 3 · Data Quality & Cleaning | 17 | Approved, reconciled clean data and reusable rules, including the planned 018 workflow |
+| 4 · Business Understanding & Model Recommendation | 10 | Approved objectives, metrics, model and Power BI handoff |
+
+The 53 design groups guide future work. The nine review proposals in the HTML remain open. Step 5 will cover automation and verification in Power BI.
 
 ## Folder cleaning 017 · Local trial, 21 December 2026
 
